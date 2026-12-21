@@ -1,0 +1,94 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: blinkut
+      POSTGRES_PASSWORD: blinkut
+      POSTGRES_DB: blinkut_inventory
+    volumes:
+      - "./postgres-init:/docker-entrypoint-initdb.d:ro"
+    ports: ["5432:5432"]
+  redis:
+    image: redis:7-alpine
+    ports: ["6379:6379"]
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.6.1
+    environment: { ZOOKEEPER_CLIENT_PORT: 2181 }
+  kafka:
+    image: confluentinc/cp-kafka:7.6.1
+    depends_on: [zookeeper]
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:29092
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,PLAINTEXT_HOST://0.0.0.0:29092
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+    ports: ["9092:9092", "29092:29092"]
+  prometheus:
+    image: prom/prometheus:latest
+    volumes: [ "./observability/prometheus.yml:/etc/prometheus/prometheus.yml" ]
+    ports: ["9090:9090"]
+  grafana:
+    image: grafana/grafana:latest
+    ports: ["3000:3000"]
+  inventory-service:
+    build:
+      context: .
+      dockerfile: inventory-service/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_started
+      kafka:
+        condition: service_started
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/blinkut_inventory
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      AUTH_ENABLED: "true"
+      EVAL_MODE: "true"
+    ports: ["8081:8081"]
+  checkout-service:
+    build:
+      context: .
+      dockerfile: checkout-service/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_started
+      kafka:
+        condition: service_started
+      inventory-service:
+        condition: service_started
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/blinkut_checkout
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      INVENTORY_SERVICE_URL: http://inventory-service:8081
+      PAYMENT_WEBHOOK_URL: http://checkout-service:8082/api/payments/webhook
+      AUTH_ENABLED: "true"
+    ports: ["8082:8082"]
+  catalog-service:
+    build:
+      context: .
+      dockerfile: catalog-service/Dockerfile
+    depends_on:
+      redis:
+        condition: service_started
+      kafka:
+        condition: service_started
+    environment:
+      REDIS_HOST: redis
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      AUTH_ENABLED: "true"
+    ports: ["8083:8083"]
+  notification-worker:
+    build:
+      context: .
+      dockerfile: notification-worker/Dockerfile
+    depends_on:
+      kafka:
+        condition: service_started
+      redis:
+        condition: service_started
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      REDIS_HOST: redis

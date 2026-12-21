@@ -1,0 +1,8 @@
+{
+  "title": "Blinkut Flash Sale - RED Metrics",
+  "panels": [
+    { "type": "graph", "title": "Request Rate (RPS)", "targets": [{ "expr": "sum(rate(http_server_requests_seconds_count[1m])) by (application)" }] },
+    { "type": "graph", "title": "Error Rate (4xx/5xx)", "targets": [{ "expr": "sum(rate(http_server_requests_seconds_count{status=~"[45].."}[1m])) by (application, status)" }] },
+    { "type": "graph", "title": "p95 Latency", "targets": [{ "expr": "histogram_quantile(0.95, sum(rate(http_server_requests_seconds_bucket[1m])) by (le, application))" }] }
+  ]
+}

@@ -1,0 +1,160 @@
+openapi: 3.0.3
+info:
+  title: Blinkut Flash Sale API
+  version: 1.0.0
+servers:
+  - url: http://localhost:8081
+    description: Inventory service
+  - url: http://localhost:8082
+    description: Checkout service
+  - url: http://localhost:8083
+    description: Catalog service
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: tok_
+  schemas:
+    SetupRequest:
+      type: object
+      required: [store_id, product_id, stock, users]
+      properties:
+        store_id: { type: string }
+        product_id: { type: string }
+        stock: { type: integer, minimum: 0 }
+        users: { type: integer, minimum: 1 }
+    SetupResponse:
+      type: object
+      properties:
+        users:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              token: { type: string }
+    ReservationRequest:
+      type: object
+      required: [store_id, product_id, qty]
+      properties:
+        store_id: { type: string }
+        product_id: { type: string }
+        qty: { type: integer, minimum: 1 }
+    ReservationResponse:
+      type: object
+      properties:
+        reservation_id: { type: string }
+    CheckoutRequest:
+      type: object
+      required: [reservation_id]
+      properties:
+        reservation_id: { type: string }
+    OrderResponse:
+      type: object
+      properties:
+        id: { type: string }
+        status:
+          type: string
+          enum: [PAYMENT_PENDING, CONFIRMED, FAILED]
+        reservation_id: { type: string }
+security:
+  - bearerAuth: []
+paths:
+  /api/eval/setup:
+    post:
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SetupRequest' }
+      responses:
+        '200':
+          description: Stock seeded and test users returned
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SetupResponse' }
+  /api/stores/{storeId}/products:
+    get:
+      parameters:
+        - in: path
+          name: storeId
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Cached catalog read model
+  /api/cart/reserve:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReservationRequest' }
+      responses:
+        '200':
+          description: Reservation created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReservationResponse' }
+        '409': { description: Sold out }
+        '429':
+          description: Load shed
+          headers:
+            Retry-After:
+              schema: { type: integer }
+  /api/checkout:
+    post:
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CheckoutRequest' }
+      responses:
+        '200':
+          description: Order created or existing idempotent result returned
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrderResponse' }
+  /api/payments/webhook:
+    post:
+      security: []
+      parameters:
+        - in: header
+          name: x-signature
+          required: true
+          description: "t-<unix seconds>, v1-<hex HMAC-SHA256>"
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [order_id, status]
+              properties:
+                order_id: { type: string }
+                status: { type: string, enum: [SUCCEEDED, FAILED] }
+      responses:
+        '200': { description: Payment result applied }
+        '401': { description: Invalid signature }
+  /api/orders/{id}:
+    get:
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Order status
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrderResponse' }
+        '404': { description: Order not found }
