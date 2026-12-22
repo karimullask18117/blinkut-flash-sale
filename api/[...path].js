@@ -16,14 +16,23 @@ const forwardHeaders = (headers) => {
 };
 
 module.exports = async (request, response) => {
-  const backendUrl = process.env.BACKEND_URL;
+  const incomingUrl = new URL(request.url, "http://localhost");
+  const path = incomingUrl.pathname;
+  const backendUrl = path.startsWith("/api/stores/")
+    || path.startsWith("/api/waiting-room/")
+    ? process.env.CATALOG_BACKEND_URL
+    : path.startsWith("/api/checkout")
+      || path.startsWith("/api/payments/")
+      || path.startsWith("/api/orders/")
+      ? process.env.CHECKOUT_BACKEND_URL
+      : process.env.INVENTORY_BACKEND_URL || process.env.BACKEND_URL;
+
   if (!backendUrl) {
-    response.status(503).json({ error: "BACKEND_URL is not configured" });
+    response.status(503).json({ error: "Backend URL is not configured" });
     return;
   }
 
   try {
-    const incomingUrl = new URL(request.url, "http://localhost");
     const target = new URL(incomingUrl.pathname.replace(/^\/api\/?/, "/api/"), backendUrl);
     target.search = incomingUrl.search;
 
