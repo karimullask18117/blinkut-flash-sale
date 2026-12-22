@@ -18,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
+import java.util.concurrent.TimeUnit;
 
 @Service
 public class InventoryService {
@@ -146,7 +147,8 @@ public class InventoryService {
     public void publishOutbox() {
         for (OutboxEvent event : outboxRepo.findTop100ByPublishedFalseOrderByCreatedAtAsc()) {
             try {
-                kafkaTemplate.send(event.getTopic(), event.getPartitionKey(), event.getPayload());
+                kafkaTemplate.send(event.getTopic(), event.getPartitionKey(), event.getPayload())
+                        .get(2, TimeUnit.SECONDS);
                 event.setPublished(true);
                 outboxRepo.save(event);
             } catch (Exception e) {
@@ -157,6 +159,7 @@ public class InventoryService {
     }
 
     @Scheduled(fixedDelay = 5000)
+    @Transactional
     public void expireReservations() {
         for (Reservation res : reservationRepo.findByStatusAndExpiresAtBefore("RESERVED", Instant.now())) {
             release(res.getReservationId(), "EXPIRED");

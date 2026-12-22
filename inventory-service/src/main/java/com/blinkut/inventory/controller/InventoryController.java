@@ -39,15 +39,19 @@ public class InventoryController {
 
     @PostMapping("/cart/reserve")
     public ResponseEntity<?> reserve(@RequestBody Map<String, Object> body) {
+        if (body == null || !(body.get("store_id") instanceof String storeId) ||
+                storeId.isBlank() || !(body.get("product_id") instanceof String productId) ||
+                productId.isBlank() || !(body.get("qty") instanceof Number qtyValue) ||
+                qtyValue.intValue() <= 0) {
+            return ResponseEntity.badRequest().body(Map.of("error", "store_id, product_id and positive qty are required"));
+        }
         if (!loadShedder.tryAcquire()) {
             return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
                     .header("Retry-After", "2")
                     .body(Map.of("error", "Server busy, please retry"));
         }
         try {
-            String storeId = String.valueOf(body.get("store_id"));
-            String productId = String.valueOf(body.get("product_id"));
-            int qty = ((Number) body.get("qty")).intValue();
+            int qty = qtyValue.intValue();
             return ResponseEntity.ok(Map.of("reservation_id", inventoryService.reserve(storeId, productId, qty)));
         } catch (IllegalStateException e) {
             return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", "Sold out"));

@@ -8,6 +8,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.slf4j.MDC;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.*;
@@ -35,9 +36,10 @@ public class CheckoutController {
     public ResponseEntity<?> checkout(@RequestHeader("Idempotency-Key") String idempotencyKey,
                                       @RequestBody Map<String, String> body) {
         try {
-            var order = sagaService.createOrder(body.get("reservation_id"), idempotencyKey);
-            if ("PAYMENT_PENDING".equals(order.getStatus())) {
-                paymentProvider.submit(order.getId());
+            var creation = sagaService.createOrderResult(body.get("reservation_id"), idempotencyKey);
+            var order = creation.order();
+            if (creation.created() && "PAYMENT_PENDING".equals(order.getStatus())) {
+                paymentProvider.submit(order.getId(), MDC.get("correlationId"));
             }
             return ResponseEntity.ok(Map.of("id", order.getId(), "status", order.getStatus()));
         } catch (IllegalArgumentException e) {

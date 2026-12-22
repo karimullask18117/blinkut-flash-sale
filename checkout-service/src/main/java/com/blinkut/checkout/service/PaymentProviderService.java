@@ -45,7 +45,7 @@ public class PaymentProviderService {
     }
 
     @Async
-    public void submit(String orderId) {
+    public void submit(String orderId, String correlationId) {
         try {
             Thread.sleep(paymentDelayMs);
             String status = ThreadLocalRandom.current().nextDouble() < paymentFailRate
@@ -58,11 +58,18 @@ public class PaymentProviderService {
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_JSON);
             headers.set("x-signature", sign(rawBody));
+            if (correlationId != null && !correlationId.isBlank()) {
+                headers.set("X-Correlation-Id", correlationId);
+            }
             restTemplate.postForEntity(webhookUrl, new HttpEntity<>(rawBody, headers), String.class);
         } catch (Exception e) {
             log.error("Mock payment provider failed for order {}", orderId, e);
             sagaService.applyPaymentResult(orderId, "FAILED");
         }
+    }
+
+    public void submit(String orderId) {
+        submit(orderId, null);
     }
 
     private String sign(String rawBody) throws Exception {

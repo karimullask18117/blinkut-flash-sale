@@ -43,7 +43,10 @@ public class CheckoutSagaService {
         this.objectMapper = objectMapper;
     }
 
-    public OrderEntity createOrder(String reservationId, String idempotencyKey) {
+    public record CreateOrderResult(OrderEntity order, boolean created) {
+    }
+
+    public CreateOrderResult createOrderResult(String reservationId, String idempotencyKey) {
         if (reservationId == null || reservationId.isBlank()) {
             throw new IllegalArgumentException("reservation_id is required");
         }
@@ -53,18 +56,23 @@ public class CheckoutSagaService {
 
         var existing = orderRepository.findByIdempotencyKey(idempotencyKey);
         if (existing.isPresent()) {
-            return existing.get();
+            return new CreateOrderResult(existing.get(), false);
         }
 
         OrderEntity order = new OrderEntity(
                 UUID.randomUUID().toString(), reservationId, idempotencyKey, "PAYMENT_PENDING");
         try {
-            return insertOrder(order);
+            return new CreateOrderResult(insertOrder(order), true);
         } catch (DataIntegrityViolationException e) {
-            return orderRepository.findByIdempotencyKey(idempotencyKey)
+            OrderEntity winner = orderRepository.findByIdempotencyKey(idempotencyKey)
                     .orElseThrow(() -> new IllegalStateException(
                             "Idempotency-Key race could not be resolved", e));
+            return new CreateOrderResult(winner, false);
         }
+    }
+
+    public OrderEntity createOrder(String reservationId, String idempotencyKey) {
+        return createOrderResult(reservationId, idempotencyKey).order();
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
