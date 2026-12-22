@@ -20,6 +20,16 @@ docker compose up --build
 The compose stack starts PostgreSQL, Redis, Kafka, Prometheus, Grafana, and all
 four application services. Java 25 is the build/runtime target.
 
+## Vercel deployment
+
+Vercel can serve the static `public/index.html` page and proxy `/api/*` requests,
+but it cannot run this Java 25/Docker/Kafka/PostgreSQL stack. Deploy the Java
+services separately (for example, with Docker Compose or a container platform),
+then configure `BACKEND_URL` in the Vercel project to that public service URL.
+
+The catch-all function in `api/[...path].js` forwards the raw request body and
+headers, including the signed payment webhook body and `x-signature`.
+
 ## Core API
 
 - `POST /api/eval/setup` - seed stock and receive test bearer tokens.
