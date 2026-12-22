@@ -5,22 +5,141 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Blinkut Flash Sale</title>
   <style>
-    body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; }
-    main { max-width: 760px; margin: 10vh auto; padding: 2rem; }
-    .card { padding: 2rem; border: 1px solid #334155; border-radius: 16px; background: #1e293b; }
-    h1 { margin-top: 0; color: #f8fafc; }
-    code { color: #67e8f9; }
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; }
+    body { margin: 0; background: #080d19; color: #e2e8f0; }
+    main { max-width: 980px; margin: 0 auto; padding: 2rem 1rem 4rem; }
+    h1 { margin-bottom: .25rem; }
+    .muted { color: #94a3b8; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; margin-top: 1.5rem; }
+    section { padding: 1.25rem; border: 1px solid #334155; border-radius: 14px; background: #111827; }
+    label { display: block; margin-top: .75rem; color: #cbd5e1; }
+    input { box-sizing: border-box; width: 100%; margin-top: .25rem; padding: .7rem; border: 1px solid #475569; border-radius: 8px; background: #0f172a; color: white; }
+    button { margin-top: 1rem; padding: .7rem 1rem; border: 0; border-radius: 8px; background: #06b6d4; color: #06222a; font-weight: 700; cursor: pointer; }
+    button:hover { background: #22d3ee; }
+    pre { min-height: 90px; overflow: auto; padding: 1rem; border-radius: 8px; background: #020617; color: #67e8f9; white-space: pre-wrap; }
+    .ok { color: #4ade80; } .error { color: #f87171; }
     a { color: #67e8f9; }
   </style>
 </head>
 <body>
   <main>
-    <section class="card">
-      <h1>Blinkut Flash Sale</h1>
-      <p>The Vercel deployment is active. This page is the static frontend; the Java services are deployed separately.</p>
-      <p>Set <code>INVENTORY_BACKEND_URL</code>, <code>CHECKOUT_BACKEND_URL</code>, and <code>CATALOG_BACKEND_URL</code> in Vercel to the public URLs of the corresponding Java services.</p>
-      <p><a href="https://github.com/karimullask18117/blinkut-flash-sale">View source and deployment docs</a></p>
-    </section>
+    <h1>Blinkut Flash Sale</h1>
+    <p class="muted">Interactive deployment demo. The Java services must be running and their public URLs configured in Vercel.</p>
+
+    <div class="grid">
+      <section>
+        <h2>1. Seed stock</h2>
+        <label>Store ID<input id="store" value="store-demo"></label>
+        <label>Product ID<input id="product" value="product-demo"></label>
+        <label>Stock<input id="stock" type="number" value="10"></label>
+        <button id="setup">Seed and create test user</button>
+        <pre id="setup-result">Waiting...</pre>
+      </section>
+
+      <section>
+        <h2>2. Reserve inventory</h2>
+        <label>Bearer token<input id="token" placeholder="Created by setup"></label>
+        <label>Quantity<input id="qty" type="number" value="1"></label>
+        <button id="reserve">Reserve one unit</button>
+        <pre id="reserve-result">Waiting...</pre>
+      </section>
+
+      <section>
+        <h2>3. Checkout</h2>
+        <label>Reservation ID<input id="reservation" placeholder="Created by reserve"></label>
+        <label>Idempotency key<input id="idem" value="demo-checkout-1"></label>
+        <button id="checkout">Create order</button>
+        <pre id="checkout-result">Waiting...</pre>
+      </section>
+
+      <section>
+        <h2>4. Read results</h2>
+        <label>Order ID<input id="order" placeholder="Created by checkout"></label>
+        <button id="order-status">Get order status</button>
+        <button id="catalog-status">Get catalog stock</button>
+        <pre id="read-result">Waiting...</pre>
+      </section>
+    </div>
+
+    <p><a href="https://github.com/karimullask18117/blinkut-flash-sale">View source and deployment docs</a></p>
   </main>
+
+  <script>
+    const get = (id) => document.getElementById(id);
+    const show = (id, value, ok = true) => {
+      get(id).textContent = typeof value === "string" ? value : JSON.stringify(value, null, 2);
+      get(id).className = ok ? "ok" : "error";
+    };
+    const api = async (path, options = {}) => {
+      const response = await fetch(path, options);
+      const text = await response.text();
+      let data;
+      try { data = JSON.parse(text); } catch { data = text; }
+      if (!response.ok) throw new Error(`${response.status}: ${typeof data === "string" ? data : JSON.stringify(data)}`);
+      return data;
+    };
+    const auth = () => ({ Authorization: `Bearer ${get("token").value.trim()}` });
+
+    get("setup").onclick = async () => {
+      try {
+        const data = await api("/api/eval/setup", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            store_id: get("store").value,
+            product_id: get("product").value,
+            stock: Number(get("stock").value),
+            users: 1
+          })
+        });
+        get("token").value = data.users[0].token;
+        show("setup-result", data);
+      } catch (error) { show("setup-result", error.message, false); }
+    };
+
+    get("reserve").onclick = async () => {
+      try {
+        const data = await api("/api/cart/reserve", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...auth() },
+          body: JSON.stringify({
+            store_id: get("store").value,
+            product_id: get("product").value,
+            qty: Number(get("qty").value)
+          })
+        });
+        get("reservation").value = data.reservation_id;
+        show("reserve-result", data);
+      } catch (error) { show("reserve-result", error.message, false); }
+    };
+
+    get("checkout").onclick = async () => {
+      try {
+        const data = await api("/api/checkout", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Idempotency-Key": get("idem").value,
+            ...auth()
+          },
+          body: JSON.stringify({ reservation_id: get("reservation").value })
+        });
+        get("order").value = data.id;
+        show("checkout-result", data);
+      } catch (error) { show("checkout-result", error.message, false); }
+    };
+
+    get("order-status").onclick = async () => {
+      try {
+        show("read-result", await api(`/api/orders/${encodeURIComponent(get("order").value)}`, { headers: auth() }));
+      } catch (error) { show("read-result", error.message, false); }
+    };
+
+    get("catalog-status").onclick = async () => {
+      try {
+        show("read-result", await api(`/api/stores/${encodeURIComponent(get("store").value)}/products`, { headers: auth() }));
+      } catch (error) { show("read-result", error.message, false); }
+    };
+  </script>
 </body>
 </html>

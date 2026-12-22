@@ -23,8 +23,9 @@ four application services. Java 25 is the build/runtime target.
 ## Vercel deployment
 
 Vercel can serve the static `public/index.html` page and proxy `/api/*` requests,
-but it cannot run this Java 25/Docker/Kafka/PostgreSQL stack. Deploy the Java
-services separately (for example, with Docker Compose or a container platform),
+but it cannot run this Java 25/Docker/Kafka/PostgreSQL stack. The Vercel page
+provides an interactive setup/reserve/checkout demo; deploy the Java services
+separately (for example, with Docker Compose or a container platform),
 then configure `INVENTORY_BACKEND_URL`, `CHECKOUT_BACKEND_URL`, and
 `CATALOG_BACKEND_URL` in the Vercel project to their public service URLs.
 `BACKEND_URL` remains supported as a fallback for the inventory service.
